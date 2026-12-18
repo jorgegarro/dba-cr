@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>perftool — decpsu</title>
+<style>
+ :root {
+   --fg:#1a2233; --fg2:#3d485e; --bg:#eef1f6; --card:#ffffff; --muted:#66708a; --line:#dde3ec;
+   --sub:#f4f6fa; --subline:#e8ecf3;
+   --ok:#177245; --ok-soft:#e2f3e9; --look:#8a6100; --look-soft:#fdf3d8;
+   --problem:#b42331; --problem-soft:#fbe5e7; --info:#155fb0; --info-soft:#e3eefc;
+   --grey:#5d6779; --grey-soft:#e9ecf1;
+   --shadow:0 1px 2px rgba(20,28,45,.06), 0 8px 24px -12px rgba(20,28,45,.12);
+ }
+ @media (prefers-color-scheme: dark) {
+   :root { --fg:#e8edf4; --fg2:#b9c2d0; --bg:#0b0e14; --card:#151a23; --muted:#8b96a8;
+           --line:#2a3140; --sub:#1b2130; --subline:#242b3a;
+           --ok:#4cc38a; --ok-soft:#12281c; --look:#e0b74e; --look-soft:#2b2312;
+           --problem:#f2707c; --problem-soft:#331418; --info:#6cb2f5; --info-soft:#132335;
+           --grey:#9aa4b5; --grey-soft:#232936;
+           --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -12px rgba(0,0,0,.5); }
+ }
+ * { box-sizing:border-box; }
+ html { -webkit-text-size-adjust:100%; }
+ body { font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+        color:var(--fg); background:var(--bg); margin:0; padding:0; }
+ code, td.num, .num { font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace; }
+ code { font-size:.85em; background:var(--sub); border:1px solid var(--subline);
+        padding:.08em .35em; border-radius:5px; }
+ .topbar { background:linear-gradient(135deg,#16233c,#25406b);
+           color:#e9eef7; padding:1.6rem 1.5rem 4.2rem; }
+ @media (prefers-color-scheme: dark) { .topbar { background:linear-gradient(135deg,#0e1626,#1b2c49); } }
+ .topbar .wrap { max-width:1100px; margin:0 auto; }
+ .topbar h1 { font-size:1.5rem; margin:0 0 .3rem; letter-spacing:-.015em; font-weight:700; }
+ .topbar .meta { color:#aebad0; font-size:.87rem; line-height:1.7; }
+ .topbar .meta b { color:#e9eef7; font-weight:600; }
+ .wrap { max-width:1100px; margin:0 auto; padding:0 1.5rem 3rem; }
+ .sheet { margin-top:-2.6rem; }
+ h2 { font-size:.82rem; margin:2.4rem 0 .7rem; letter-spacing:.09em; text-transform:uppercase;
+      color:var(--muted); font-weight:700; }
+ .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+         box-shadow:var(--shadow); overflow:hidden; }
+ .verdict { display:flex; align-items:center; gap:1.1rem; flex-wrap:wrap;
+            padding:1.15rem 1.4rem; border-left:6px solid var(--grey); }
+ .verdict.ok        { border-color:var(--ok); }
+ .verdict.look      { border-color:var(--look); }
+ .verdict.problem   { border-color:var(--problem); }
+ .verdict.uncorroborated { border-color:var(--info); }
+ .verdict .big { font-size:1.4rem; font-weight:800; letter-spacing:-.01em; }
+ .verdict.ok .big      { color:var(--ok); }
+ .verdict.look .big    { color:var(--look); }
+ .verdict.problem .big { color:var(--problem); }
+ .verdict .code { color:var(--muted); font-size:.83rem; }
+ .chips { display:flex; gap:.5rem; flex-wrap:wrap; padding:0 1.4rem 1.15rem; }
+ .chip { display:inline-flex; align-items:baseline; gap:.35rem; font-size:.8rem;
+         padding:.28rem .7rem; border-radius:999px; background:var(--sub);
+         border:1px solid var(--subline); color:var(--muted); }
+ .chip b { font-size:.95rem; font-variant-numeric:tabular-nums; color:var(--fg); }
+ .chip.c-problem { background:var(--problem-soft); border-color:transparent; }
+ .chip.c-problem b { color:var(--problem); }
+ .chip.c-look    { background:var(--look-soft); border-color:transparent; }
+ .chip.c-look b  { color:var(--look); }
+ .chip.c-ok      { background:var(--ok-soft); border-color:transparent; }
+ .chip.c-ok b    { color:var(--ok); }
+ .chip.c-info    { background:var(--info-soft); border-color:transparent; }
+ .chip.c-info b  { color:var(--info); }
+ .plain { padding:1rem 1.4rem; color:var(--fg2); }
+ .plain p { margin:.45rem 0; }
+ table { border-collapse:collapse; width:100%; font-size:.87rem; }
+ th,td { text-align:left; padding:.5rem .8rem; border-bottom:1px solid var(--subline);
+         vertical-align:top; }
+ tr:last-child td { border-bottom:none; }
+ thead th, tr:first-child th { position:sticky; top:0; background:var(--sub); font-weight:600;
+      font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
+      border-bottom:1px solid var(--line); z-index:1; }
+ tbody tr:hover td, tr:hover td { background:var(--sub); }
+ @supports (background:color-mix(in srgb, red 50%, blue)) {
+   tbody tr:hover td, tr:hover td { background:color-mix(in srgb, var(--sub) 55%, transparent); }
+ }
+ td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; font-size:.83rem; }
+ .badge { display:inline-flex; align-items:center; gap:.4rem; padding:.16rem .6rem;
+          border-radius:999px; font-size:.72rem; font-weight:700; letter-spacing:.03em;
+          white-space:nowrap; }
+ .badge::before { content:""; width:.5em; height:.5em; border-radius:50%; background:currentColor; }
+ .b-ok      { background:var(--ok-soft);      color:var(--ok); }
+ .b-look    { background:var(--look-soft);    color:var(--look); }
+ .b-problem { background:var(--problem-soft); color:var(--problem); }
+ .b-incon   { background:var(--grey-soft);    color:var(--grey); }
+ .b-missing { background:transparent; color:var(--muted); border:1px dashed var(--line); }
+ .b-missing::before { display:none; }
+ .FAILED,.DEGRADED { color:var(--problem); font-weight:600; }
+ .IMPROVED { color:var(--ok); font-weight:600; }
+ .INCONCLUSIVE, .SETASIDE { color:var(--look); }
+ tr.moved td { background:var(--info-soft); }
+ tr.worse td { background:var(--problem-soft); }
+ td.grp { font-weight:650; white-space:nowrap; color:var(--fg2); }
+ .quiet { color:var(--muted); font-size:.85rem; line-height:1.9; padding:.8rem 1.1rem; }
+ .quiet code { margin-right:.35rem; }
+ details.inner { box-shadow:none; border:none; border-top:1px solid var(--subline); border-radius:0; margin:0; }
+ details.inner > summary { font-weight:500; color:var(--muted); font-size:.82rem; padding:.5rem .8rem; }
+ .UNCHANGED { color:var(--muted); }
+ .CHANGED,.NEW,.MISSING { color:var(--info); }
+ .scroll { overflow-x:auto; }
+ .bar { display:flex; align-items:center; gap:.5rem; min-width:9rem; }
+ .bar .track { position:relative; flex:1; height:6px; border-radius:3px;
+               background:var(--subline); overflow:hidden; min-width:4.5rem; }
+ .bar .fill { position:absolute; top:0; bottom:0; border-radius:3px; }
+ .f-bad  { background:var(--problem); }
+ .f-good { background:var(--ok); }
+ .f-neut { background:var(--grey); opacity:.55; }
+ details { border:1px solid var(--line); border-radius:12px; margin:.6rem 0;
+           background:var(--card); box-shadow:var(--shadow); overflow:hidden; }
+ details > summary { cursor:pointer; padding:.7rem 1.1rem; font-weight:650; font-size:.88rem;
+                     display:flex; align-items:center; gap:.7rem; flex-wrap:wrap;
+                     list-style:none; }
+ details > summary::-webkit-details-marker { display:none; }
+ details > summary::before { content:"▸"; color:var(--muted); font-size:.8em;
+                             transition:transform .15s; }
+ details[open] > summary::before { transform:rotate(90deg); }
+ details[open] > summary { border-bottom:1px solid var(--subline); background:var(--sub); }
+ .mini { display:inline-flex; gap:.45rem; margin-left:auto; font-size:.72rem; font-weight:600; }
+ .mini span { padding:.1rem .5rem; border-radius:999px; background:var(--grey-soft); color:var(--grey); }
+ .mini .m-bad  { background:var(--problem-soft); color:var(--problem); }
+ .mini .m-good { background:var(--ok-soft); color:var(--ok); }
+ .mini .m-look { background:var(--look-soft); color:var(--look); }
+ ol.next { margin:.4rem 0 0; padding:1rem 1.4rem 1rem 2.6rem; }
+ ol.next li { margin:.35rem 0; }
+ .none { color:var(--muted); font-style:italic; padding:.9rem 1.4rem; margin:0; }
+ .pad { padding:.9rem 1.4rem; margin:0; }
+ ul.notes { margin:0; padding:0 1.4rem 1rem 2.6rem; font-size:.9rem; }
+ ul.notes li { margin:.3rem 0; }
+ .reason { color:var(--muted); font-size:.83rem; font-weight:400; }
+ footer { margin-top:2.6rem; padding-top:1.1rem; border-top:1px solid var(--line);
+          color:var(--muted); font-size:.8rem; line-height:1.7; }
+ @media (max-width:640px) {
+   .topbar { padding:1.2rem 1rem 3.6rem; } .wrap { padding:0 .8rem 2rem; }
+   .verdict .big { font-size:1.15rem; } th,td { padding:.4rem .5rem; }
+ }
+ @media print {
+   body { background:#fff; }
+   .topbar { background:#fff; color:#000; padding:0 0 1rem; }
+   .topbar .meta, .topbar .meta b { color:#333; }
+   .sheet { margin-top:0; } .card, details { box-shadow:none; break-inside:avoid; }
+   details[open] .body { display:block; }
+   h2 { break-after:avoid; }
+ }
+</style></head><body>
+<div class="topbar"><div class="wrap">
+<h1>Maintenance performance comparison</h1>
+<div class="meta">
+ <b>decpsu</b> &middot;
+ host sws2e-db.w10e.com &middot;
+ database CDBSWS2E<br>
+ before 2026-12-17 15:30:13 EST &middot;
+ after 2026-12-18 15:24:49 EST &middot;
+ 15m00s observation window,
+ 5 benchmark repeats
+</div>
+</div></div>
+<div class="wrap sheet">
+
+<div class="card">
+<div class="verdict uncorroborated">
+  <span class="big">NO PROBLEMS FOUND, BUT NOT PROVEN</span>
+  <span class="code">verdict code: PASS (UNCORROBORATED)</span>
+</div>
+<div class="chips">
+
+
+
+<span class="chip c-look"><b>8</b> set aside</span>
+
+<span class="chip"><b>280</b> unchanged</span>
+<span class="chip c-info"><b>41</b> context only</span>
+</div>
+</div>
+<div class="plain">
+<p>The server and the database engine measure the same as they did before the maintenance. Nothing suggests the machine itself got slower.</p>
+<p>The system was doing noticeably different work during the two measurements, so anything that depends on the workload cannot be attributed to the maintenance and has been set aside.</p>
+<p>Some checks did not run at all. A check that did not run is not a pass; see <em>Not measured</em> below.</p>
+<p>The database instance was restarted between the two captures (started 2026-12-18 13:39; before, 2026-12-01 16:46). The after window ran on cold caches, so more physical reads and more parsing than before are the restart, not a regression.</p>
+</div>
+<h2>At a glance</h2><div class="card"><div class="scroll"><table>
+<tr><th>Area</th><th>Status</th><th>Evidence</th></tr>
+<tr><td>Server processor</td><td><span class="badge b-ok">OK</span></td><td>all 30 checks unchanged</td></tr>
+<tr><td>Server memory</td><td><span class="badge b-ok">OK</span></td><td>2 of 30 checks set aside, the rest unchanged</td></tr>
+<tr><td>Server storage</td><td><span class="badge b-ok">OK</span></td><td>all 14 checks unchanged &middot; <span class="reason">2 not run</span></td></tr>
+<tr><td>Server network</td><td><span class="badge b-ok">OK</span></td><td>all 13 checks unchanged &middot; <span class="reason">1 not run</span></td></tr>
+<tr><td>Database engine speed</td><td><span class="badge b-ok">OK</span></td><td>all 10 checks unchanged &middot; <span class="reason">2 not run</span></td></tr>
+<tr><td>Database workload</td><td><span class="badge b-ok">OK</span></td><td>all 49 checks unchanged</td></tr>
+<tr><td>Your own top SQL</td><td><span class="badge b-ok">OK</span></td><td>6 of 16 statements set aside, the rest unchanged</td></tr>
+<tr><td>Disaster recovery</td><td><span class="badge b-ok">OK</span></td><td>all 7 checks unchanged &middot; <span class="reason">2 not run</span></td></tr>
+<tr><td>Grid and ASM</td><td><span class="badge b-ok">OK</span></td><td>all 21 checks unchanged</td></tr>
+<tr><td>Backup and space</td><td><span class="badge b-ok">OK</span></td><td>all 51 checks unchanged</td></tr>
+<tr><td>Stability and errors</td><td><span class="badge b-ok">OK</span></td><td>all 24 checks unchanged</td></tr>
+<tr><td>Configuration</td><td><span class="badge b-ok">OK</span></td><td>all 49 checks unchanged</td></tr>
+<tr><td>EBS General Ledger</td><td><span class="badge b-missing">NOT MEASURED</span></td><td>no check in this area ran at all</td></tr>
+</table></div></div>
+<h2>Needs attention</h2>
+<div class="card"><p class="none">Nothing. No measurement moved against you beyond the thresholds.</p></div>
+<details><summary>Set aside <span class="reason">— 8 measurement(s) that moved but depend on what the system was doing, in two windows that were not doing the same thing. Neither a pass nor a regression.</span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Where</th><th>Measurement</th><th>Before</th><th>After</th><th>Change</th></tr>
+<tr><td>db.topsql</td><td><code>266sj89s5v1t4.cpu_ms_per_exec</code></td><td class="num">813.773</td><td class="num">670.207</td><td class="num">-17.64%</td></tr>
+<tr><td>db.topsql</td><td><code>2a3887ch028ch.cpu_ms_per_exec</code></td><td class="num">665.539</td><td class="num">805.965</td><td class="num">21.10%</td></tr>
+<tr><td>db.topsql</td><td><code>3xawwwky48rhb.cpu_ms_per_exec</code></td><td class="num">3729.742</td><td class="num">4896.389</td><td class="num">31.28%</td></tr>
+<tr><td>db.topsql</td><td><code>4h31da19ghgr8.cpu_ms_per_exec</code></td><td class="num">376.506</td><td class="num">205.13</td><td class="num">-45.52%</td></tr>
+<tr><td>db.topsql</td><td><code>9511qshv9qau9.cpu_ms_per_exec</code></td><td class="num">833.911</td><td class="num">749.146</td><td class="num">-10.16%</td></tr>
+<tr><td>db.topsql</td><td><code>c22ka98g68wkn.cpu_ms_per_exec</code></td><td class="num">241.403</td><td class="num">172.889</td><td class="num">-28.38%</td></tr>
+<tr><td>os.memory</td><td><code>pswpout_per_sec</code></td><td class="num">6.79</td><td class="num">105.05</td><td class="num">1447.13%</td></tr>
+<tr><td>os.memory</td><td><code>swap_used_mb_avg</code></td><td class="num">5261.5</td><td class="num">3886.5</td><td class="num">-26.13%</td></tr>
+</table></div></div></details>
+<h2>Concurrent requests and scheduled jobs</h2>
+<div class="card" style="margin-bottom:10px"><p class="pad"><strong>Concurrent requests on hold: 58 before, 58 after, no change</strong></p>
+<div class="scroll"><table>
+<tr><th>Status</th><th>Request ID before</th><th>Request ID after</th><th>Request</th><th>Requested by</th><th>Before</th><th>After</th></tr>
+<tr><td>still on hold</td><td>953135443</td><td>953135443</td><td>Active Users</td><td>CLAUDIA_FONG</td><td>on hold, starts 2026-09-01 00:00</td><td>on hold, starts 2026-09-01 00:00</td></tr>
+<tr><td>still on hold</td><td>953135443</td><td>953135443</td><td>Active Users</td><td>CLAUDIA_FONG</td><td>on hold, starts 2026-09-01 00:00</td><td>on hold, starts 2026-09-01 00:00</td></tr>
+<tr><td>still on hold</td><td>992846303</td><td>992846303</td><td>Active Users</td><td>TRADESYS</td><td>on hold, starts 2026-07-15 13:47</td><td>on hold, starts 2026-07-15 13:47</td></tr>
+<tr><td>still on hold</td><td>992846303</td><td>992846303</td><td>Active Users</td><td>TRADESYS</td><td>on hold, starts 2026-07-15 13:47</td><td>on hold, starts 2026-07-15 13:47</td></tr>
+<tr><td>still on hold</td><td>993358279</td><td>993358279</td><td>Program - Automatic Posting</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 05:13</td><td>on hold, starts 2026-07-15 05:13</td></tr>
+<tr><td>still on hold</td><td>993358279</td><td>993358279</td><td>Program - Automatic Posting</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 05:13</td><td>on hold, starts 2026-07-15 05:13</td></tr>
+<tr><td>still on hold</td><td>993358334</td><td>993358334</td><td>Program - Automatic Posting</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 05:14</td><td>on hold, starts 2026-07-15 05:14</td></tr>
+<tr><td>still on hold</td><td>993358334</td><td>993358334</td><td>Program - Automatic Posting</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 05:14</td><td>on hold, starts 2026-07-15 05:14</td></tr>
+<tr><td>still on hold</td><td>734343854</td><td>734343854</td><td>Purge Concurrent Request and/or Manager Data</td><td>SYSADMIN</td><td>on hold, starts 2025-10-01 15:36</td><td>on hold, starts 2025-10-01 15:36</td></tr>
+<tr><td>still on hold</td><td>734343854</td><td>734343854</td><td>Purge Concurrent Request and/or Manager Data</td><td>SYSADMIN</td><td>on hold, starts 2025-10-01 15:36</td><td>on hold, starts 2025-10-01 15:36</td></tr>
+<tr><td>still on hold</td><td>734426721</td><td>734426721</td><td>Purge Concurrent Request and/or Manager Data</td><td>SYSADMIN</td><td>on hold, starts 2025-10-02 03:00</td><td>on hold, starts 2025-10-02 03:00</td></tr>
+<tr><td>still on hold</td><td>734426721</td><td>734426721</td><td>Purge Concurrent Request and/or Manager Data</td><td>SYSADMIN</td><td>on hold, starts 2025-10-02 03:00</td><td>on hold, starts 2025-10-02 03:00</td></tr>
+<tr><td>still on hold</td><td>993279344</td><td>993279344</td><td>Remove obsolete sessions from fnd_sessions</td><td>SYSADMIN</td><td>on hold, starts 2026-07-16 00:00</td><td>on hold, starts 2026-07-16 00:00</td></tr>
+<tr><td>still on hold</td><td>993279344</td><td>993279344</td><td>Remove obsolete sessions from fnd_sessions</td><td>SYSADMIN</td><td>on hold, starts 2026-07-16 00:00</td><td>on hold, starts 2026-07-16 00:00</td></tr>
+<tr><td>still on hold</td><td>993278567</td><td>993278567</td><td>Workflow Agent Activity Statistics Concurrent Program</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 23:56</td><td>on hold, starts 2026-07-15 23:56</td></tr>
+<tr><td>still on hold</td><td>993278567</td><td>993278567</td><td>Workflow Agent Activity Statistics Concurrent Program</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 23:56</td><td>on hold, starts 2026-07-15 23:56</td></tr>
+<tr><td>still on hold</td><td>993358430</td><td>993358430</td><td>Workflow Background Process</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 05:15</td><td>on hold, starts 2026-07-15 05:15</td></tr>
+<tr><td>still on hold</td><td>993358430</td><td>993358430</td><td>Workflow Background Process</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 05:15</td><td>on hold, starts 2026-07-15 05:15</td></tr>
+<tr><td>still on hold</td><td>993358440</td><td>993358440</td><td>Workflow Background Process</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 05:30</td><td>on hold, starts 2026-07-15 05:30</td></tr>
+<tr><td>still on hold</td><td>993358440</td><td>993358440</td><td>Workflow Background Process</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 05:30</td><td>on hold, starts 2026-07-15 05:30</td></tr>
+<tr><td>still on hold</td><td>993123911</td><td>993123911</td><td>Workflow Control Queue Cleanup</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 07:00</td><td>on hold, starts 2026-07-15 07:00</td></tr>
+<tr><td>still on hold</td><td>993123911</td><td>993123911</td><td>Workflow Control Queue Cleanup</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 07:00</td><td>on hold, starts 2026-07-15 07:00</td></tr>
+<tr><td>still on hold</td><td>993277504</td><td>993277504</td><td>Workflow Mailer Statistics Concurrent Program</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 23:50</td><td>on hold, starts 2026-07-15 23:50</td></tr>
+<tr><td>still on hold</td><td>993277504</td><td>993277504</td><td>Workflow Mailer Statistics Concurrent Program</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 23:50</td><td>on hold, starts 2026-07-15 23:50</td></tr>
+<tr><td>still on hold</td><td>993279245</td><td>993279245</td><td>Workflow Work Items Statistics Concurrent Program</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 23:59</td><td>on hold, starts 2026-07-15 23:59</td></tr>
+<tr><td>still on hold</td><td>993279245</td><td>993279245</td><td>Workflow Work Items Statistics Concurrent Program</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 23:59</td><td>on hold, starts 2026-07-15 23:59</td></tr>
+<tr><td>still on hold</td><td>970790975</td><td>970790975</td><td>XXBRK:MF Cash Dividends</td><td>SYSADMIN</td><td>on hold, starts 2026-06-19 07:45</td><td>on hold, starts 2026-06-19 07:45</td></tr>
+<tr><td>still on hold</td><td>970790975</td><td>970790975</td><td>XXBRK:MF Cash Dividends</td><td>SYSADMIN</td><td>on hold, starts 2026-06-19 07:45</td><td>on hold, starts 2026-06-19 07:45</td></tr>
+<tr><td>still on hold</td><td>970782309</td><td>970782309</td><td>XXBRK:MF Distributions</td><td>SYSADMIN</td><td>on hold, starts 2026-06-19 07:15</td><td>on hold, starts 2026-06-19 07:15</td></tr>
+<tr><td>still on hold</td><td>970782309</td><td>970782309</td><td>XXBRK:MF Distributions</td><td>SYSADMIN</td><td>on hold, starts 2026-06-19 07:15</td><td>on hold, starts 2026-06-19 07:15</td></tr>
+<tr><td>still on hold</td><td>993140782</td><td>993140782</td><td>XXBRK:MF Pricing Update</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 20:00</td><td>on hold, starts 2026-07-15 20:00</td></tr>
+<tr><td>still on hold</td><td>993140782</td><td>993140782</td><td>XXBRK:MF Pricing Update</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 20:00</td><td>on hold, starts 2026-07-15 20:00</td></tr>
+<tr><td>still on hold</td><td>993270469</td><td>993270469</td><td>XXBRK:MF Pricing Update</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 23:17</td><td>on hold, starts 2026-07-15 23:17</td></tr>
+<tr><td>still on hold</td><td>993270469</td><td>993270469</td><td>XXBRK:MF Pricing Update</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 23:17</td><td>on hold, starts 2026-07-15 23:17</td></tr>
+<tr><td>still on hold</td><td>968223731</td><td>968223731</td><td>XXBRK:MF Switch IN Process</td><td>SYSADMIN</td><td>on hold, starts 2026-06-16 13:20</td><td>on hold, starts 2026-06-16 13:20</td></tr>
+<tr><td>still on hold</td><td>968223731</td><td>968223731</td><td>XXBRK:MF Switch IN Process</td><td>SYSADMIN</td><td>on hold, starts 2026-06-16 13:20</td><td>on hold, starts 2026-06-16 13:20</td></tr>
+<tr><td>still on hold</td><td>968223699</td><td>968223699</td><td>XXBRK:MF Switch OUT Process</td><td>SYSADMIN</td><td>on hold, starts 2026-06-16 13:30</td><td>on hold, starts 2026-06-16 13:30</td></tr>
+<tr><td>still on hold</td><td>968223699</td><td>968223699</td><td>XXBRK:MF Switch OUT Process</td><td>SYSADMIN</td><td>on hold, starts 2026-06-16 13:30</td><td>on hold, starts 2026-06-16 13:30</td></tr>
+<tr><td>still on hold</td><td>954827112</td><td>954827112</td><td>XXBRK: MF Transfer Out</td><td>SYSADMIN</td><td>on hold, starts 2026-06-03 05:30</td><td>on hold, starts 2026-06-03 05:30</td></tr>
+<tr><td>still on hold</td><td>954827112</td><td>954827112</td><td>XXBRK: MF Transfer Out</td><td>SYSADMIN</td><td>on hold, starts 2026-06-03 05:30</td><td>on hold, starts 2026-06-03 05:30</td></tr>
+<tr><td>still on hold</td><td>955620222</td><td>955620222</td><td>XXBRK: MF Transfer Out</td><td>SYSADMIN</td><td>on hold, starts 2026-06-03 14:48</td><td>on hold, starts 2026-06-03 14:48</td></tr>
+<tr><td>still on hold</td><td>955620222</td><td>955620222</td><td>XXBRK: MF Transfer Out</td><td>SYSADMIN</td><td>on hold, starts 2026-06-03 14:48</td><td>on hold, starts 2026-06-03 14:48</td></tr>
+<tr><td>still on hold</td><td>954825290</td><td>954825290</td><td>XXBRK:MF Transfer Transactions</td><td>SYSADMIN</td><td>on hold, starts 2026-06-03 05:15</td><td>on hold, starts 2026-06-03 05:15</td></tr>
+<tr><td>still on hold</td><td>954825290</td><td>954825290</td><td>XXBRK:MF Transfer Transactions</td><td>SYSADMIN</td><td>on hold, starts 2026-06-03 05:15</td><td>on hold, starts 2026-06-03 05:15</td></tr>
+<tr><td>still on hold</td><td>993336819</td><td>993336819</td><td>XXBRK: Pending Current Settlement</td><td>TRADESYS</td><td>on hold, starts 2026-07-16 00:30</td><td>on hold, starts 2026-07-16 00:30</td></tr>
+<tr><td>still on hold</td><td>993336819</td><td>993336819</td><td>XXBRK: Pending Current Settlement</td><td>TRADESYS</td><td>on hold, starts 2026-07-16 00:30</td><td>on hold, starts 2026-07-16 00:30</td></tr>
+<tr><td>still on hold</td><td>992374573</td><td>992374573</td><td>XXBRK: Process MF Security Master Insert</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 07:40</td><td>on hold, starts 2026-07-15 07:40</td></tr>
+<tr><td>still on hold</td><td>992374573</td><td>992374573</td><td>XXBRK: Process MF Security Master Insert</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 07:40</td><td>on hold, starts 2026-07-15 07:40</td></tr>
+<tr><td>still on hold</td><td>992908137</td><td>992908137</td><td>XXBRK: Process MF Security Master Insert</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 14:46</td><td>on hold, starts 2026-07-15 14:46</td></tr>
+<tr><td>still on hold</td><td>992908137</td><td>992908137</td><td>XXBRK: Process MF Security Master Insert</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 14:46</td><td>on hold, starts 2026-07-15 14:46</td></tr>
+<tr><td>still on hold</td><td>992909926</td><td>992909926</td><td>XXBRK: Process MF Security Master Insert</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 14:49</td><td>on hold, starts 2026-07-15 14:49</td></tr>
+<tr><td>still on hold</td><td>992909926</td><td>992909926</td><td>XXBRK: Process MF Security Master Insert</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 14:49</td><td>on hold, starts 2026-07-15 14:49</td></tr>
+<tr><td>still on hold</td><td>993358464</td><td>993358464</td><td>XXBRK: Process MF Security Master Insert</td><td>SYSADMIN</td><td>on hold, starts 2026-07-16 05:10</td><td>on hold, starts 2026-07-16 05:10</td></tr>
+<tr><td>still on hold</td><td>993358464</td><td>993358464</td><td>XXBRK: Process MF Security Master Insert</td><td>SYSADMIN</td><td>on hold, starts 2026-07-16 05:10</td><td>on hold, starts 2026-07-16 05:10</td></tr>
+<tr><td>still on hold</td><td>993279377</td><td>993279377</td><td>XXBRK: Process Scheduled Transactions</td><td>SYSADMIN</td><td>on hold, starts 2026-07-16 00:00</td><td>on hold, starts 2026-07-16 00:00</td></tr>
+<tr><td>still on hold</td><td>993279377</td><td>993279377</td><td>XXBRK: Process Scheduled Transactions</td><td>SYSADMIN</td><td>on hold, starts 2026-07-16 00:00</td><td>on hold, starts 2026-07-16 00:00</td></tr>
+<tr><td>still on hold</td><td>992889569</td><td>992889569</td><td>XXBRK: WS Process Bank Updates</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 14:30</td><td>on hold, starts 2026-07-15 14:30</td></tr>
+<tr><td>still on hold</td><td>992889569</td><td>992889569</td><td>XXBRK: WS Process Bank Updates</td><td>SYSADMIN</td><td>on hold, starts 2026-07-15 14:30</td><td>on hold, starts 2026-07-15 14:30</td></tr>
+</table></div>
+</div>
+<div class="card" style="margin-bottom:10px"><p class="pad"><strong>Scheduled concurrent requests: 4 before, 4 after, no change</strong></p>
+</div>
+<details><summary>List the 2 that did not change</summary><div class="body">
+<div class="scroll"><table>
+<tr><th>Status</th><th>Request ID before</th><th>Request ID after</th><th>Request</th><th>Requested by</th><th>Before</th><th>After</th></tr>
+<tr><td>scheduled</td><td>994248380, 994248380</td><td>994248380, 994248380</td><td>Purge Logs and Closed System Alerts</td><td>SYSADMIN</td><td>2027-01-25 12:36, every 3 months; 2027-01-25 12:36, every 3 months</td><td>2027-01-25 12:36, every 3 months; 2027-01-25 12:36, every 3 months</td></tr>
+<tr><td>scheduled</td><td>994248379, 994248379</td><td>994248379, 994248379</td><td>Purge Signon Audit data</td><td>SYSADMIN</td><td>2027-01-25 12:36, every 3 months; 2027-01-25 12:36, every 3 months</td><td>2027-01-25 12:36, every 3 months; 2027-01-25 12:36, every 3 months</td></tr>
+</table></div>
+</div></details>
+<div class="card" style="margin-bottom:10px"><p class="pad"><strong>Database scheduler jobs: 61 before, 61 after, no change</strong></p>
+</div>
+<details><summary>List the 61 that did not change</summary><div class="body">
+<div class="scroll"><table>
+<tr><th>Status</th><th>Job</th><th>Before</th><th>After</th></tr>
+<tr><td>disabled</td><td>APPS.CUSTOM_INACTIVE_SESSION_KILL_JOB</td><td>DISABLED, schedule APPS.CUSTOM_INACTIVE_SESSION_KILL_SCHEDULE_4H, next run 2026-07-03 01:09</td><td>DISABLED, schedule APPS.CUSTOM_INACTIVE_SESSION_KILL_SCHEDULE_4H, next run 2026-07-03 01:09</td></tr>
+<tr><td>scheduled</td><td>APPS.DBMS_JOB$_394</td><td>enabled, SYSDATE + (1440/(24*60)), next run 2026-12-17 21:47</td><td>enabled, SYSDATE + (1440/(24*60)), next run 2026-12-18 21:47</td></tr>
+<tr><td>scheduled</td><td>APPS.DBMS_JOB$_636</td><td>enabled, sysdate + 4/24, next run 2026-12-17 17:56</td><td>enabled, sysdate + 4/24, next run 2026-12-18 17:56</td></tr>
+<tr><td>scheduled</td><td>APPS.OPEN_PERIOD_JOB</td><td>enabled, FREQ=MONTHLY; BYDAY=SAT; BYSETPOS=-2; BYHOUR=8; BYMINUTE=0, next run 2026-12-19 08:00</td><td>enabled, FREQ=MONTHLY; BYDAY=SAT; BYSETPOS=-2; BYHOUR=8; BYMINUTE=0, next run 2026-12-19 08:00</td></tr>
+<tr><td>disabled</td><td>APPS.WS_GL_BALANCE_GAP_JOB</td><td>DISABLED, FREQ=DAILY;INTERVAL=1;ByHOUR=4, next run 2026-12-18 04:06</td><td>DISABLED, FREQ=DAILY;INTERVAL=1;ByHOUR=4, next run 2026-12-18 04:06</td></tr>
+<tr><td>scheduled</td><td>APPS.WS_GL_BALANCE_NIGHTLY</td><td>enabled, FREQ=DAILY;BYHOUR=1;BYMINUTE=30;BYSECOND=0, next run 2026-12-18 01:30</td><td>enabled, FREQ=DAILY;BYHOUR=1;BYMINUTE=30;BYSECOND=0, next run 2026-12-19 01:30</td></tr>
+<tr><td>disabled</td><td>APPS.XX_GL_BALFIX_RUN_CHECKS_JOB</td><td>DISABLED, next run 2026-06-08 20:45</td><td>DISABLED, next run 2026-06-08 20:45</td></tr>
+<tr><td>disabled</td><td>APPS.XX_GL_DAILY_CHECK_JOB</td><td>DISABLED, next run 2026-06-03 21:46</td><td>DISABLED, next run 2026-06-03 21:46</td></tr>
+<tr><td>disabled</td><td>APPS.XX_GL_FORENSIC_AUDIT_JOB</td><td>DISABLED, next run 2026-06-02 12:27</td><td>DISABLED, next run 2026-06-02 12:27</td></tr>
+<tr><td>disabled</td><td>ORACLE_OCM.MGMT_CONFIG_JOB</td><td>DISABLED, freq=daily;byhour=01;byminute=01;bysecond=01, next run 2025-09-14 01:01</td><td>DISABLED, freq=daily;byhour=01;byminute=01;bysecond=01, next run 2025-09-14 01:01</td></tr>
+<tr><td>scheduled</td><td>ORACLE_OCM.MGMT_CONFIG_JOB (CDB root)</td><td>enabled, freq=daily;byhour=01;byminute=01;bysecond=01, next run 2026-12-18 01:01</td><td>enabled, freq=daily;byhour=01;byminute=01;bysecond=01, next run 2026-12-19 01:01</td></tr>
+<tr><td>scheduled</td><td>ORACLE_OCM.MGMT_STATS_CONFIG_JOB</td><td>enabled, freq=monthly;interval=1;bymonthday=1;byhour=01;byminute=01;bysecond=01, next run 2027-01-01 01:01</td><td>enabled, freq=monthly;interval=1;bymonthday=1;byhour=01;byminute=01;bysecond=01, next run 2027-01-01 01:01</td></tr>
+<tr><td>scheduled</td><td>ORACLE_OCM.MGMT_STATS_CONFIG_JOB (CDB root)</td><td>enabled, freq=monthly;interval=1;bymonthday=1;byhour=01;byminute=01;bysecond=01, next run 2027-01-01 01:01</td><td>enabled, freq=monthly;interval=1;bymonthday=1;byhour=01;byminute=01;bysecond=01, next run 2027-01-01 01:01</td></tr>
+<tr><td>scheduled</td><td>SYS.BSLN_MAINTAIN_STATS_JOB</td><td>enabled, schedule SYS.BSLN_MAINTAIN_STATS_SCHED, next run 2026-12-20 00:00</td><td>enabled, schedule SYS.BSLN_MAINTAIN_STATS_SCHED, next run 2026-12-20 00:00</td></tr>
+<tr><td>scheduled</td><td>SYS.BSLN_MAINTAIN_STATS_JOB (CDB root)</td><td>enabled, schedule SYS.BSLN_MAINTAIN_STATS_SCHED, next run 2026-12-20 00:00</td><td>enabled, schedule SYS.BSLN_MAINTAIN_STATS_SCHED, next run 2026-12-20 00:00</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_NON_EXIST_OBJ</td><td>enabled, FREQ = HOURLY; INTERVAL = 12, next run 2026-12-17 16:04</td><td>enabled, FREQ = HOURLY; INTERVAL = 12, next run 2026-12-18 16:04</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_NON_EXIST_OBJ (CDB root)</td><td>enabled, FREQ = HOURLY; INTERVAL = 12, next run 2026-12-17 21:48</td><td>enabled, FREQ = HOURLY; INTERVAL = 12, next run 2026-12-18 21:48</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_ONLINE_IND_BUILD</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-17 20:50</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-18 20:50</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_ONLINE_IND_BUILD (CDB root)</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-17 14:14</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-18 14:14</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_ONLINE_PMO</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-17 17:08</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-18 17:08</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_ONLINE_PMO (CDB root)</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-17 14:15</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-18 14:15</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_TAB_IOT_PMO</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-17 20:50</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-18 20:50</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_TAB_IOT_PMO (CDB root)</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-17 14:14</td><td>enabled, FREQ = HOURLY; INTERVAL = 1, next run 2026-12-18 14:14</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_TRANSIENT_PKG</td><td>enabled, FREQ = HOURLY; INTERVAL = 2, next run 2026-12-17 18:08</td><td>enabled, FREQ = HOURLY; INTERVAL = 2, next run 2026-12-18 18:08</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_TRANSIENT_PKG (CDB root)</td><td>enabled, FREQ = HOURLY; INTERVAL = 2, next run 2026-12-17 15:14</td><td>enabled, FREQ = HOURLY; INTERVAL = 2, next run 2026-12-18 15:14</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_TRANSIENT_TYPE</td><td>enabled, FREQ = HOURLY; INTERVAL = 2, next run 2026-12-17 21:48</td><td>enabled, FREQ = HOURLY; INTERVAL = 2, next run 2026-12-18 21:48</td></tr>
+<tr><td>scheduled</td><td>SYS.CLEANUP_TRANSIENT_TYPE (CDB root)</td><td>enabled, FREQ = HOURLY; INTERVAL = 2, next run 2026-12-17 21:48</td><td>enabled, FREQ = HOURLY; INTERVAL = 2, next run 2026-12-18 21:48</td></tr>
+<tr><td>disabled</td><td>SYS.CONID_REUSE_JOB$$</td><td>DISABLED, next run 2026-03-21 12:14</td><td>DISABLED, next run 2026-03-21 12:14</td></tr>
+<tr><td>disabled</td><td>SYS.CONID_REUSE_JOB$$ (CDB root)</td><td>DISABLED, next run 2026-03-21 12:13</td><td>DISABLED, next run 2026-03-21 12:13</td></tr>
+<tr><td>scheduled</td><td>SYS.CUSTOM_GATHER_SYS_STATS</td><td>enabled, FREQ=WEEKLY; BYDAY=SUN; BYHOUR=20; BYMINUTE=0; BYSECOND=0, next run 2026-12-20 20:00</td><td>enabled, FREQ=WEEKLY; BYDAY=SUN; BYHOUR=20; BYMINUTE=0; BYSECOND=0, next run 2026-12-20 20:00</td></tr>
+<tr><td>scheduled</td><td>SYS.DRA_REEVALUATE_OPEN_FAILURES</td><td>enabled, schedule SYS.MAINTENANCE_WINDOW_GROUP</td><td>enabled, schedule SYS.MAINTENANCE_WINDOW_GROUP</td></tr>
+<tr><td>scheduled</td><td>SYS.DRA_REEVALUATE_OPEN_FAILURES (CDB root)</td><td>enabled, schedule SYS.MAINTENANCE_WINDOW_GROUP</td><td>enabled, schedule SYS.MAINTENANCE_WINDOW_GROUP</td></tr>
+<tr><td>disabled</td><td>SYS.FGR$AUTOPURGE_JOB</td><td>DISABLED, freq=daily;byhour=0;byminute=0;bysecond=0</td><td>DISABLED, freq=daily;byhour=0;byminute=0;bysecond=0</td></tr>
+<tr><td>disabled</td><td>SYS.FGR$AUTOPURGE_JOB (CDB root)</td><td>DISABLED, freq=daily;byhour=0;byminute=0;bysecond=0</td><td>DISABLED, freq=daily;byhour=0;byminute=0;bysecond=0</td></tr>
+<tr><td>scheduled</td><td>SYS.FILE_SIZE_UPD</td><td>enabled, FREQ = MINUTELY; INTERVAL = 5, next run 2027-07-15 00:22</td><td>enabled, FREQ = MINUTELY; INTERVAL = 5, next run 2027-07-15 00:22</td></tr>
+<tr><td>scheduled</td><td>SYS.FILE_SIZE_UPD (CDB root)</td><td>enabled, FREQ = MINUTELY; INTERVAL = 5, next run 2027-07-14 23:20</td><td>enabled, FREQ = MINUTELY; INTERVAL = 5, next run 2027-07-14 23:20</td></tr>
+<tr><td>disabled</td><td>SYS.FILE_WATCHER</td><td>DISABLED, schedule SYS.FILE_WATCHER_SCHEDULE</td><td>DISABLED, schedule SYS.FILE_WATCHER_SCHEDULE</td></tr>
+<tr><td>disabled</td><td>SYS.FILE_WATCHER (CDB root)</td><td>DISABLED, schedule SYS.FILE_WATCHER_SCHEDULE</td><td>DISABLED, schedule SYS.FILE_WATCHER_SCHEDULE</td></tr>
+<tr><td>disabled</td><td>SYS.HM_CREATE_OFFLINE_DICTIONARY</td><td>DISABLED, schedule SYS.MAINTENANCE_WINDOW_GROUP</td><td>DISABLED, schedule SYS.MAINTENANCE_WINDOW_GROUP</td></tr>
+<tr><td>disabled</td><td>SYS.HM_CREATE_OFFLINE_DICTIONARY (CDB root)</td><td>DISABLED, schedule SYS.MAINTENANCE_WINDOW_GROUP</td><td>DISABLED, schedule SYS.MAINTENANCE_WINDOW_GROUP</td></tr>
+<tr><td>disabled</td><td>SYS.LOAD_OPATCH_INVENTORY</td><td>DISABLED</td><td>DISABLED</td></tr>
+<tr><td>disabled</td><td>SYS.LOAD_OPATCH_INVENTORY (CDB root)</td><td>DISABLED</td><td>DISABLED</td></tr>
+<tr><td>scheduled</td><td>SYS.OBJNUM_REUSE_MAINTAIN_JOB$$</td><td>enabled, FREQ=HOURLY, next run 2026-12-17 16:36</td><td>enabled, FREQ=HOURLY, next run 2026-12-18 16:36</td></tr>
+<tr><td>scheduled</td><td>SYS.ORA$AUTOTASK_CLEAN</td><td>enabled, schedule SYS.DAILY_PURGE_SCHEDULE, next run 2026-12-18 03:00</td><td>enabled, schedule SYS.DAILY_PURGE_SCHEDULE, next run 2026-12-19 03:00</td></tr>
+<tr><td>scheduled</td><td>SYS.ORA$AUTOTASK_CLEAN (CDB root)</td><td>enabled, schedule SYS.DAILY_PURGE_SCHEDULE, next run 2026-12-18 03:00</td><td>enabled, schedule SYS.DAILY_PURGE_SCHEDULE, next run 2026-12-19 03:00</td></tr>
+<tr><td>disabled</td><td>SYS.ORA$PREPLUGIN_BACKUP_JOB</td><td>DISABLED</td><td>DISABLED</td></tr>
+<tr><td>scheduled</td><td>SYS.ORA$PREPLUGIN_BACKUP_JOB (CDB root)</td><td>enabled</td><td>enabled</td></tr>
+<tr><td>scheduled</td><td>SYS.PMO_DEFERRED_GIDX_MAINT_JOB</td><td>enabled, schedule SYS.PMO_DEFERRED_GIDX_MAINT_SCHED, next run 2026-12-18 02:00</td><td>enabled, schedule SYS.PMO_DEFERRED_GIDX_MAINT_SCHED, next run 2026-12-19 02:00</td></tr>
+<tr><td>scheduled</td><td>SYS.PMO_DEFERRED_GIDX_MAINT_JOB (CDB root)</td><td>enabled, schedule SYS.PMO_DEFERRED_GIDX_MAINT_SCHED, next run 2026-12-18 02:00</td><td>enabled, schedule SYS.PMO_DEFERRED_GIDX_MAINT_SCHED, next run 2026-12-19 02:00</td></tr>
+<tr><td>scheduled</td><td>SYS.PURGE_LOG</td><td>enabled, schedule SYS.DAILY_PURGE_SCHEDULE, next run 2026-12-18 03:00</td><td>enabled, schedule SYS.DAILY_PURGE_SCHEDULE, next run 2026-12-19 03:00</td></tr>
+<tr><td>scheduled</td><td>SYS.PURGE_LOG (CDB root)</td><td>enabled, schedule SYS.DAILY_PURGE_SCHEDULE, next run 2026-12-18 03:00</td><td>enabled, schedule SYS.DAILY_PURGE_SCHEDULE, next run 2026-12-19 03:00</td></tr>
+<tr><td>scheduled</td><td>SYS.RSE$CLEAN_RECOVERABLE_SCRIPT</td><td>enabled, freq=daily;byhour=0;byminute=0;bysecond=0, next run 2026-12-18 00:00</td><td>enabled, freq=daily;byhour=0;byminute=0;bysecond=0, next run 2026-12-19 00:00</td></tr>
+<tr><td>scheduled</td><td>SYS.RSE$CLEAN_RECOVERABLE_SCRIPT (CDB root)</td><td>enabled, freq=daily;byhour=0;byminute=0;bysecond=0, next run 2026-12-18 00:00</td><td>enabled, freq=daily;byhour=0;byminute=0;bysecond=0, next run 2026-12-19 00:00</td></tr>
+<tr><td>scheduled</td><td>SYS.SM$CLEAN_AUTO_SPLIT_MERGE</td><td>enabled, freq=daily;byhour=0;byminute=0;bysecond=0, next run 2026-12-18 00:00</td><td>enabled, freq=daily;byhour=0;byminute=0;bysecond=0, next run 2026-12-19 00:00</td></tr>
+<tr><td>scheduled</td><td>SYS.SM$CLEAN_AUTO_SPLIT_MERGE (CDB root)</td><td>enabled, freq=daily;byhour=0;byminute=0;bysecond=0, next run 2026-12-18 00:00</td><td>enabled, freq=daily;byhour=0;byminute=0;bysecond=0, next run 2026-12-19 00:00</td></tr>
+<tr><td>disabled</td><td>SYSTEM.DBMS_JOB$_621</td><td>DISABLED, TRUNC(SYSDATE+1), next run 2026-02-14 00:00</td><td>DISABLED, TRUNC(SYSDATE+1), next run 2026-02-14 00:00</td></tr>
+<tr><td>scheduled</td><td>SYSTEM.WKLD_TASK_0EKZGU5PBPYK82T26 (CDB root)</td><td>enabled, FREQ=HOURLY, next run 2026-12-17 20:53</td><td>enabled, FREQ=HOURLY, next run 2026-12-18 20:53</td></tr>
+<tr><td>disabled</td><td>SYSTEM.WS_GL_BALANCE_DEPLOY</td><td>DISABLED, next run 2026-08-28 08:55</td><td>DISABLED, next run 2026-08-28 08:55</td></tr>
+<tr><td>disabled</td><td>SYS.XMLDB_NFS_CLEANUP_JOB</td><td>DISABLED, Freq=minutely;interval=5</td><td>DISABLED, Freq=minutely;interval=5</td></tr>
+<tr><td>disabled</td><td>SYS.XMLDB_NFS_CLEANUP_JOB (CDB root)</td><td>DISABLED, Freq=minutely;interval=5</td><td>DISABLED, Freq=minutely;interval=5</td></tr>
+<tr><td>disabled</td><td>SYS.XXWS_GATHER_NONEBS_STATS</td><td>DISABLED, freq=daily; byhour=2; byminute=20; bysecond=0;, next run 2025-02-04 02:20</td><td>DISABLED, freq=daily; byhour=2; byminute=20; bysecond=0;, next run 2025-02-04 02:20</td></tr>
+</table></div>
+</div></details>
+<h2>Backup, space, Grid and time zone</h2><div class="card"><div class="scroll"><table>
+<tr><th></th><th>What</th><th>Before</th><th>After</th></tr>
+<tr class="moved"><td class="grp">Backup</td><td>Last RMAN job</td><td>COMPLETED (ARCHIVELOG, started 2026-12-17 13:32)</td><td>COMPLETED (ARCHIVELOG, started 2026-12-18 11:32)</td></tr>
+<tr class="moved"><td class="grp"></td><td>Last good database backup</td><td>DB INCR ended 2026-12-17 02:08</td><td>DB INCR ended 2026-12-18 02:08</td></tr>
+<tr class="moved"><td class="grp"></td><td>Last good archivelog backup</td><td>ended 2026-12-17 13:36</td><td>ended 2026-12-18 11:37</td></tr>
+<tr><td class="grp"></td><td>Failed jobs in the last 7 days</td><td><span class="reason">same</span></td><td>0</td></tr>
+<tr><td class="grp"></td><td>Jobs running at capture time</td><td><span class="reason">same</span></td><td>0</td></tr>
+<tr><td class="grp">Grid and ASM</td><td>High Availability Services</td><td><span class="reason">same</span></td><td>online (1 service(s) reporting online)</td></tr>
+<tr><td class="grp"></td><td>Resources not at their target</td><td><span class="reason">same</span></td><td>none</td></tr>
+<tr><td class="grp"></td><td>ASM instance</td><td><span class="reason">same</span></td><td>ASM is running on sws2e-db</td></tr>
+<tr><td class="grp"></td><td>asmcmd</td><td><span class="reason">same</span></td><td>ok as SYSASM (direct as oracle)</td></tr>
+<tr><td class="grp"></td><td>sqlplus / as sysasm</td><td><span class="reason">same</span></td><td>ok (direct as oracle): instance +ASM STARTED</td></tr>
+<tr><td class="grp"></td><td>ASM version</td><td><span class="reason">same</span></td><td>19.0.0.0.0</td></tr>
+<tr><td class="grp"></td><td>ASM instance started</td><td><span class="reason">same</span></td><td>2026-12-01 16:45</td></tr>
+<tr><td class="grp"></td><td>Disk group DATA</td><td><span class="reason">same</span></td><td>MOUNTED EXTERN, 33000.0 GB, 98.4% used, 0 offline disk(s)</td></tr>
+<tr><td class="grp">Space</td><td>Fullest tablespace</td><td><span class="reason">same</span></td><td>APPS_TS_TX_DATA at 96.5%</td></tr>
+<tr><td class="grp"></td><td>Permanent tablespaces over 90%</td><td><span class="reason">same</span></td><td>1</td></tr>
+<tr class="moved"><td class="grp"></td><td>All tablespaces, used GB</td><td>28300.0</td><td>28299.4</td></tr>
+<tr><td class="grp">Time zone</td><td>Database time zone (DBTIMEZONE)</td><td><span class="reason">same</span></td><td>+00:00</td></tr>
+<tr><td class="grp"></td><td>DST file in use</td><td><span class="reason">same</span></td><td>timezlrg_44.dat (DST version 44)</td></tr>
+<tr><td class="grp"></td><td>DST version state</td><td><span class="reason">same</span></td><td>primary version 44, secondary 0, upgrade state NONE</td></tr>
+<tr><td class="grp"></td><td>DBTIMEZONE in the CDB root</td><td><span class="reason">same</span></td><td>00:00</td></tr>
+<tr><td class="grp"></td><td>DST file in the CDB root</td><td><span class="reason">same</span></td><td>timezlrg_44.dat (DST version 44)</td></tr>
+<tr><td class="grp"></td><td>Server offset (SYSTIMESTAMP)</td><td><span class="reason">same</span></td><td>-05:00</td></tr>
+<tr><td class="grp"></td><td>Scheduler default time zone</td><td><span class="reason">same</span></td><td>Etc/GMT</td></tr>
+<tr><td class="grp"></td><td>Operating system time zone</td><td><span class="reason">same</span></td><td>America/New_York</td></tr>
+</table></div></div>
+<h2>Not measured</h2>
+<details><summary>9 check(s) did not run <span class="reason">— each one is a gap in the evidence, not a pass</span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Area</th><th>Check</th><th>Why not</th></tr>
+<tr><td>Database engine speed</td><td><code>scan_cold</code></td><td class="reason">allow_flush is false, so the scan may be served from the buffer cache rather than storage</td></tr>
+<tr><td>Database engine speed</td><td><code>write_suite</code></td><td class="reason">not requested (--with-write-bench)</td></tr>
+<tr><td>Disaster recovery</td><td><code>dr_network</code></td><td class="reason">no dr_host configured, so latency to the standby was not measured</td></tr>
+<tr><td>Disaster recovery</td><td><code>tnsping</code></td><td class="reason">no dr_tns_alias configured, or tnsping not available</td></tr>
+<tr><td>EBS General Ledger</td><td><code>all</code></td><td class="reason">could not find a ledger and period to benchmark against</td></tr>
+<tr><td>EBS General Ledger</td><td><code>binds</code></td><td class="reason">no ledger with balances could be identified without reading more of GL_BALANCES than gl_max_scan_mb allows; pin them instead: gl_ledger_id, gl_period_from and gl_period_to in /home/oracle/pythian/perftool-main/etc/perftool.conf</td></tr>
+<tr><td>Server network</td><td><code>iperf3</code></td><td class="reason">no iperf_peer configured — throughput to the apps tier not measured, only latency</td></tr>
+<tr><td>Server storage</td><td><code>fio.rundir</code></td><td class="reason">fio not installed — random I/O reported by the coarse dd fallback only, with no latency distribution</td></tr>
+<tr><td>Server storage</td><td><code>location</code></td><td class="reason">the database is on ASM, which a filesystem benchmark cannot reach; this measured the tool's own run directory. Storage speed for the database is covered by the database engine benchmarks.</td></tr>
+</table></div></div></details>
+<h2>Configuration</h2>
+<div class="card"><p class="pad">4 file(s) differ between the two captures.</p></div>
+<details><summary>Show the differences</summary><div class="body"><pre>Configuration differences between the two captures
+  before: /home/oracle/pythian/perftool-main/runs/decpsu_20261217_153013_BEFORE
+  after:  /home/oracle/pythian/perftool-main/runs/decpsu_20261218_152449_AFTER
+
+=== db_adop_sessions.txt ===
+@@ -1,3 +1,4 @@
++32 | status C
+ 29 | status C
+ 26 | status C
+ 25 | status C
+
+=== db_editions.txt ===
+@@ -1,2 +1,3 @@
+-V_20261110_1842 		 | parent - | usable YES
++V_20261110_1842 		 | parent - | usable NO
+ V_20261201_1210 		 | parent V_20261110_1842 | usable YES
++V_20261218_0942 		 | parent V_20261201_1210 | usable YES
+
+=== db_parameters_hidden.txt ===
+(values the instance sizes for itself at startup, and differences only in letter case, are left out)
+@@ -2801,7 +2801,7 @@
+ _kgl_iterator_action			      = SKIP
+ _kgl_kill_final_blocker 		      = FALSE
+ _kgl_kqr_cap_so_stacks			      = 0
+-_kgl_large_heap_assert_threshold	      = 524288000
++_kgl_large_heap_assert_threshold	      = 1500000000
+ _kgl_large_heap_warning_threshold	      = 52428800
+ _kgl_latch_count			      = 0
+ _kgl_max_wait_time_during_kill		      = 15
+
+=== oracle_env.txt ===
+@@ -1,4 +1,5 @@
++ORACLE_BASE=/u01/app/oracle
+ ORACLE_HOME=/u01/app/oracle/product/19.14.0
+ ORACLE_SID=CDBSWS2E
+-PATH=/u01/app/oracle/product/19.14.0/bin:/usr/bin:/usr/sbin:/u01/app/oracle/product/19.14.0/jdk/jre/bin:/bin:/usr/bin/X11:/usr/local/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/home/oracle/.local/bin:/home/oracle/bin:/usr/local/bin:.
++PATH=/u01/app/oracle/product/19.14.0/bin:/usr/bin:/usr/sbin:/u01/app/oracle/product/19.14.0/jdk/jre/bin:/bin:/usr/bin/X11:/usr/local/bin:/u01/app/oracle/product/19.14.0/bin:/usr/bin:/usr/sbin:/u01/app/oracle/product/19.14.0/jdk/jre/bin:/bin:/usr/bin/X11:/usr/local/bin:/u01/app/oracle/product/19.14.0/bin:/usr/bin:/usr/sbin:/u01/app/oracle/product/19.14.0/jdk/jre/bin:/bin:/usr/bin/X11:/usr/local/bin:/usr/local/bin:/usr/bin:/usr/local/sbin:/usr/sbin:/home/oracle/.local/bin:/home/oracle/bin:/usr/local/bin:.:.:.
+ TNS_ADMIN=/u01/app/oracle/product/19.14.0/network/admin
+
+</pre></div></details>
+<h2>Software changes</h2>
+<div class="card"><div class="scroll"><table>
+<tr><th>What</th><th>Change</th></tr>
+<tr><td>Database home patches (opatch)</td><td class="num">0 changed, 1 new, 1 removed</td></tr>
+<tr><td>EBS application patches (adop)</td><td class="num">14 new</td></tr>
+</table></div></div>
+<details><summary>Every name and version</summary><div class="body"><pre>================================================================================
+ SOFTWARE CHANGES BETWEEN THE TWO CAPTURES
+ What the maintenance installed, upgraded or removed. A list that could
+ not be read is marked NOT CAPTURED, never assumed to mean "no patches".
+================================================================================
+
+ OS packages (0 changed, 0 new, 0 removed)
+   no change
+
+ KERNEL
+   release  unchanged (5.15.0-326.222.4.el8uek.x86_64)
+   boot parameters unchanged
+   kernel parameters (sysctl) unchanged
+
+ Database home patches (opatch) (0 changed, 1 new, 1 removed)
+   new      40087469                                     TRACKING BUG TO INCORPORATE OIT 8.5.8 BP4 2026 OCT PATCH (LINUX)
+   removed  40130806                                     was Fix for bug 40130806
+
+ Grid home patches (0 changed, 0 new, 0 removed)
+   no change
+
+ SQL patch registry (dba_registry_sqlpatch) (0 new)
+   no change
+
+ EBS application patches (adop) (14 new)
+   new      2072926756                                   2026-12-18 10:19
+   new      39368974                                     2026-12-18 10:46
+   new      39496527                                     2026-12-18 10:47
+   new      39723234                                     2026-12-18 10:48
+   new      39728343                                     2026-12-18 10:48
+   new      40049476                                     2026-12-18 10:58
+   new      40051419                                     2026-12-18 10:48
+   new      40162961                                     2026-12-18 10:50
+   new      40256514                                     2026-12-18 10:59
+   new      40298898                                     2026-12-18 10:45
+   new      40367384                                     2026-12-18 10:52
+   new      40375053                                     2026-12-18 10:54
+   new      40375156                                     2026-12-18 10:58
+   new      ad_2836963914                                2026-12-18 09:51
+
+ JDK versions (0 changed, 0 new, 0 removed)
+   no change
+
+</pre></div></details>
+<h2>Improvements</h2>
+<div class="card"><p class="none">None.</p></div>
+<h2>What to do next</h2><div class="card"><ol class="next">
+<li>Re-measure when the system is doing similar work in both windows. Check the leak table in the full detail for a backup or batch job that overlapped only one of the two runs.</li>
+<li>Close the gaps in <em>Not measured</em>, or accept them explicitly.</li>
+</ol></div>
+<h2>Detail</h2>
+<p class="reason">Grouped by subsystem, showing what moved. Rows that did not move are folded under each group, and every row is in report.csv.</p>
+<details><summary>DB BACKUP <span class="mini"><span>3 context</span><span>3 of 6 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>last_archivelog_backup_str</code></td><td class="num">ended 2026-12-17 13:36</td><td class="num">ended 2026-12-18 11:37</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>last_db_backup_str</code></td><td class="num">DB INCR ended 2026-12-17 02:08</td><td class="num">DB INCR ended 2026-12-18 02:08</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>last_job_str</code></td><td class="num">COMPLETED (ARCHIVELOG, started 2026-12-17 13:32)</td><td class="num">COMPLETED (ARCHIVELOG, started 2026-12-18 11:32)</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>3 that did not move</summary><div class="scroll"><table>
+<tr><td><code>failed_jobs_7d</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>jobs_14d</code></td><td class="num">182</td><td class="num">181</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-0.55%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>running_jobs</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>DB CONFIG <span class="mini"><span>1 context</span><span>1 of 26 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>instance_started_str</code></td><td class="num">2026-12-01 16:46</td><td class="num">2026-12-18 13:39</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>25 that did not move</summary><div class="scroll"><table>
+<tr><td><code>awr_pdb_autoflush_str</code></td><td class="num">TRUE</td><td class="num">TRUE</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>cpu_count</code></td><td class="num">48</td><td class="num">48</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>db_block_size</code></td><td class="num">8192</td><td class="num">8192</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>db_cache_size_mb</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>filesystemio_options_str</code></td><td class="num">SETALL</td><td class="num">SETALL</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>instance_count</code></td><td class="num">1</td><td class="num">1</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>optimizer_features_enable_str</code></td><td class="num">19.1.0</td><td class="num">19.1.0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>pdb_count</code></td><td class="num">1</td><td class="num">1</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>pga_aggregate_target_mb</code></td><td class="num">28672</td><td class="num">28672</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>processes</code></td><td class="num">2000</td><td class="num">2000</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>scheduler_jobs_count</code></td><td class="num">61</td><td class="num">61</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>scheduler_jobs_enabled_count</code></td><td class="num">39</td><td class="num">39</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>scheduler_jobs_lost</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>sga_target_mb</code></td><td class="num">307200</td><td class="num">307200</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>shared_pool_size_mb</code></td><td class="num">5120</td><td class="num">5120</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>timezone_dst_str</code></td><td class="num">primary version 44, secondary 0, upgrade state NONE</td><td class="num">primary version 44, secondary 0, upgrade state NONE</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>timezone_file_root_str</code></td><td class="num">timezlrg_44.dat (DST version 44)</td><td class="num">timezlrg_44.dat (DST version 44)</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>timezone_file_str</code></td><td class="num">timezlrg_44.dat (DST version 44)</td><td class="num">timezlrg_44.dat (DST version 44)</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>timezone_root_str</code></td><td class="num">00:00</td><td class="num">00:00</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>timezone_scheduler_str</code></td><td class="num">Etc/GMT</td><td class="num">Etc/GMT</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>timezone_str</code></td><td class="num">+00:00</td><td class="num">+00:00</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>timezone_systimestamp_str</code></td><td class="num">-05:00</td><td class="num">-05:00</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>timezone_upgrade_unfinished</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>use_large_pages_str</code></td><td class="num">ONLY</td><td class="num">ONLY</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>version_str</code></td><td class="num">19.0.0.0.0</td><td class="num">19.0.0.0.0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>DB EBS <span class="mini"><span>2 context</span><span>2 of 10 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>applied_patches_count</code></td><td class="num">332</td><td class="num">346</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:4.1%"></span></span><span class="num">4.22%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>edition_count</code></td><td class="num">2</td><td class="num">3</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:49.0%"></span></span><span class="num">50.00%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>8 that did not move</summary><div class="scroll"><table>
+<tr><td><code>gl_stale_stats_tables</code></td><td class="num">3</td><td class="num">3</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>release_str</code></td><td class="num">12.2.14</td><td class="num">12.2.14</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>request_schedules_lost</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>requests_newly_on_hold</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>requests_on_hold</code></td><td class="num">29</td><td class="num">29</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>requests_pending</code></td><td class="num">31</td><td class="num">31</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>requests_running</code></td><td class="num">4</td><td class="num">4</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>requests_scheduled</code></td><td class="num">2</td><td class="num">2</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>DB MEMORY <span class="mini"><span>2 context</span><span>2 of 2 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>pga_allocated_mb_avg</code></td><td class="num">1145.1</td><td class="num">1087.2</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:5.0%"></span></span><span class="num">-5.06%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>shared_pool_free_mb_avg</code></td><td class="num">14443.7</td><td class="num">20181.6</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:38.9%"></span></span><span class="num">39.73%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div></div></details>
+<details><summary>DB OBJECTS <span class="mini"><span>1 context</span><span>1 of 5 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>total_count</code></td><td class="num">355184</td><td class="num">355121</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-0.02%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>4 that did not move</summary><div class="scroll"><table>
+<tr><td><code>invalid_count</code></td><td class="num">16</td><td class="num">16</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>invalid_count_root</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>newly_invalid_objects</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>newly_invalid_objects_root</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>DB SESSIONS <span class="mini"><span>2 context</span><span>2 of 4 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>open_cursors_avg</code></td><td class="num">2768.63</td><td class="num">2994.92</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:8.0%"></span></span><span class="num">8.17%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>total_avg</code></td><td class="num">222.00</td><td class="num">203.00</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:8.4%"></span></span><span class="num">-8.56%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>2 that did not move</summary><div class="scroll"><table>
+<tr><td><code>active_avg</code></td><td class="num">8.06</td><td class="num">7.96</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-1.24%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>blocked_avg</code></td><td class="num">0.03</td><td class="num">0.00</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:49.0%"></span></span><span class="num">-100.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.03, under the 1 floor</td></tr>
+</table></div></details></div></details>
+<details><summary>DB SPACE <span class="mini"><span>1 context</span><span>1 of 45 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>undo_used_gb.APPS_UNDOTS1</code></td><td class="num">12.7</td><td class="num">25.6</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:49.0%"></span></span><span class="num">101.57%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>44 that did not move</summary><div class="scroll"><table>
+<tr><td><code>seg_gb.GL.GL_BALANCES</code></td><td class="num">1078.3</td><td class="num">1078.3</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.GL_JE_HEADERS</code></td><td class="num">661.3</td><td class="num">661.3</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.GL_JE_LINES</code></td><td class="num">5106.8</td><td class="num">5106.8</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.GL_JE_LINES_BRK4</code></td><td class="num">431.8</td><td class="num">431.8</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.GL_JE_LINES_D1</code></td><td class="num">320.1</td><td class="num">320.1</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.GL_JE_LINES_N1</code></td><td class="num">408.4</td><td class="num">408.4</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.GL_JE_LINES_U1</code></td><td class="num">390.7</td><td class="num">390.7</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.IDX$$_AA510001</code></td><td class="num">482</td><td class="num">482</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.IDX1583E00036</code></td><td class="num">371.6</td><td class="num">371.6</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.IDX1587700031</code></td><td class="num">517</td><td class="num">517</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.IDX16D160001_P</code></td><td class="num">438.9</td><td class="num">438.9</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.GL.TEMP</code></td><td class="num">352.4</td><td class="num">352.4</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.XXBRK.WS_GL_BALANCE</code></td><td class="num">734.9</td><td class="num">734.9</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.XXBRK.WS_GL_BALANCE_IDX01</code></td><td class="num">339.3</td><td class="num">339.3</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.XXBRK.WS_GL_BALANCE_IDX02</code></td><td class="num">285.9</td><td class="num">285.9</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.XXBRK.XXBRK_ORDER_BLOTTER</code></td><td class="num">610.8</td><td class="num">610.8</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.XXGLARC.GL_HIST_LINES_CSI_2020</code></td><td class="num">490</td><td class="num">490</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.XXGLARC.GL_HIST_LINES_CSI_2021</code></td><td class="num">522.6</td><td class="num">522.6</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.XXGLARC.GL_HIST_LINES_CSI_2022</code></td><td class="num">384.5</td><td class="num">384.5</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>seg_gb.XXGLARC.XXGLARC_GL_JE_LINES_HIST</code></td><td class="num">1416.7</td><td class="num">1416.7</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_fullest_str</code></td><td class="num">APPS_TS_TX_DATA at 96.5%</td><td class="num">APPS_TS_TX_DATA at 96.5%</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_over_90pct_count</code></td><td class="num">1</td><td class="num">1</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_ARCHIVE</code></td><td class="num">35.2</td><td class="num">35.2</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_INTERFACE</code></td><td class="num">1.1</td><td class="num">1.1</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_MEDIA</code></td><td class="num">7</td><td class="num">7</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_NOLOGGING</code></td><td class="num">.1</td><td class="num">.1</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_QUEUES</code></td><td class="num">.3</td><td class="num">.3</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_SEED</code></td><td class="num">5</td><td class="num">5</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_SUMMARY</code></td><td class="num">.3</td><td class="num">.3</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_TOOLS</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_TX_DATA</code></td><td class="num">13364.8</td><td class="num">13365.4</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.APPS_TS_TX_IDX</code></td><td class="num">12447.3</td><td class="num">12447.3</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.AUDIT_DATA</code></td><td class="num">2.1</td><td class="num">2.1</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.DEVELOPERS</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.OEM_REPOSITORY</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.root.SYSAUX</code></td><td class="num">36.6</td><td class="num">36.6</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.root.SYSTEM</code></td><td class="num">3.9</td><td class="num">3.9</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.root.USERS</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.SYSAUX</code></td><td class="num">105.1</td><td class="num">103.7</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-1.33%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.SYSTEM</code></td><td class="num">81</td><td class="num">81.2</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.0%"></span></span><span class="num">0.25%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb_total</code></td><td class="num">28300.0</td><td class="num">28299.4</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:-0.0%"></span></span><span class="num">-0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.USERS</code></td><td class="num">11.4</td><td class="num">11.4</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>ts_used_gb.XXGLARC</code></td><td class="num">2198.8</td><td class="num">2198.8</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>undo_used_gb.root.UNDOTBS1</code></td><td class="num">.2</td><td class="num">.2</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>DB TIME <span class="mini"><span>3 context</span><span>3 of 8 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>average_active_sessions</code></td><td class="num">0.393</td><td class="num">0.296</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:24.2%"></span></span><span class="num">-24.68%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>db_cpu_pct_of_db_time</code></td><td class="num">78.82</td><td class="num">90.39</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:14.4%"></span></span><span class="num">14.68%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>sql_execute_elapsed_time_secs</code></td><td class="num">311.62</td><td class="num">224.93</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:27.3%"></span></span><span class="num">-27.82%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>5 that did not move</summary><div class="scroll"><table>
+<tr><td><code>db_time_ms_per_execute</code></td><td class="num">1.3714</td><td class="num">1.0372</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:23.9%"></span></span><span class="num">-24.37%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.3342 ms, under the 0.5 ms floor</td></tr>
+<tr><td><code>db_time_ms_per_user_call</code></td><td class="num">1.3015</td><td class="num">0.9882</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:23.6%"></span></span><span class="num">-24.07%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.3133 ms, under the 0.5 ms floor</td></tr>
+<tr><td><code>hard_parse_elapsed_time_secs</code></td><td class="num">0.04</td><td class="num">0.07</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:49.0%"></span></span><span class="num">75.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.03s, under the 1s floor</td></tr>
+<tr><td><code>parse_time_elapsed_secs</code></td><td class="num">0.15</td><td class="num">0.17</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:13.1%"></span></span><span class="num">13.33%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.02s, under the 1s floor</td></tr>
+<tr><td><code>pl/sql_execution_elapsed_time_secs</code></td><td class="num">0.61</td><td class="num">0.61</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>DB TOPSQL <span class="mini"><span class="m-look">6 set aside</span><span>4 context</span><span>10 of 31 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>0nukg184ahbyg.cpu_ms_per_exec</code></td><td class="num">.118</td><td class="num">.139</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>266sj89s5v1t4.cpu_ms_per_exec</code></td><td class="num">813.773</td><td class="num">670.207</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:17.3%"></span></span><span class="num">-17.64%</span></span></td><td class="SETASIDE">SET ASIDE</td><td class="reason">the two windows carried different work; see workload comparability</td></tr>
+<tr><td><code>2a3887ch028ch.cpu_ms_per_exec</code></td><td class="num">665.539</td><td class="num">805.965</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:20.7%"></span></span><span class="num">21.10%</span></span></td><td class="SETASIDE">SET ASIDE</td><td class="reason">the two windows carried different work; see workload comparability</td></tr>
+<tr><td><code>3xawwwky48rhb.cpu_ms_per_exec</code></td><td class="num">3729.742</td><td class="num">4896.389</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:30.7%"></span></span><span class="num">31.28%</span></span></td><td class="SETASIDE">SET ASIDE</td><td class="reason">the two windows carried different work; see workload comparability</td></tr>
+<tr><td><code>4h31da19ghgr8.cpu_ms_per_exec</code></td><td class="num">376.506</td><td class="num">205.13</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:44.6%"></span></span><span class="num">-45.52%</span></span></td><td class="SETASIDE">SET ASIDE</td><td class="reason">the two windows carried different work; see workload comparability</td></tr>
+<tr><td><code>4s1p1y30x9t1s.cpu_ms_per_exec</code></td><td class="num">.61</td><td class="num">.672</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>6zq7whdtnf2ru.cpu_ms_per_exec</code></td><td class="num">.434</td><td class="num">.467</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>7j6w7fks822kb.cpu_ms_per_exec</code></td><td class="num">.135</td><td class="num">.133</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>9511qshv9qau9.cpu_ms_per_exec</code></td><td class="num">833.911</td><td class="num">749.146</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:10.0%"></span></span><span class="num">-10.16%</span></span></td><td class="SETASIDE">SET ASIDE</td><td class="reason">the two windows carried different work; see workload comparability</td></tr>
+<tr><td><code>c22ka98g68wkn.cpu_ms_per_exec</code></td><td class="num">241.403</td><td class="num">172.889</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:27.8%"></span></span><span class="num">-28.38%</span></span></td><td class="SETASIDE">SET ASIDE</td><td class="reason">the two windows carried different work; see workload comparability</td></tr>
+</table></div><details class="inner"><summary>21 that did not move</summary><div class="scroll"><table>
+<tr><td><code>0az7czjdw8z7j.cpu_ms_per_exec</code></td><td class="num">2.167</td><td class="num">2.217</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.3%"></span></span><span class="num">2.31%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>0az7czjdw8z7j.plan_hash_str</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>0nukg184ahbyg.plan_hash_str</code></td><td class="num">3449021921</td><td class="num">3449021921</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>266sj89s5v1t4.plan_hash_str</code></td><td class="num">2713201343</td><td class="num">2713201343</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>2a3887ch028ch.plan_hash_str</code></td><td class="num">2292388027</td><td class="num">2292388027</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>3gz0fqbvmgcqu.cpu_ms_per_exec</code></td><td class="num">407.845</td><td class="num">400.408</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-1.82%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>3gz0fqbvmgcqu.plan_hash_str</code></td><td class="num">727984955</td><td class="num">727984955</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>3xawwwky48rhb.plan_hash_str</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>4g6w9zqy8s9bw.cpu_ms_per_exec</code></td><td class="num">103.442</td><td class="num">103.544</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.0%"></span></span><span class="num">0.10%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>4g6w9zqy8s9bw.plan_hash_str</code></td><td class="num">4106481184</td><td class="num">4106481184</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>4h31da19ghgr8.plan_hash_str</code></td><td class="num">2871938212</td><td class="num">2871938212</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>4s1p1y30x9t1s.plan_hash_str</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>5g83zdxbt1wy6.cpu_ms_per_exec</code></td><td class="num">6260.847</td><td class="num">6160.853</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-1.60%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>5g83zdxbt1wy6.plan_hash_str</code></td><td class="num">751879792</td><td class="num">751879792</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>6zq7whdtnf2ru.plan_hash_str</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>7j6w7fks822kb.plan_hash_str</code></td><td class="num">3614180625</td><td class="num">3614180625</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>9511qshv9qau9.plan_hash_str</code></td><td class="num">3030142568</td><td class="num">3030142568</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>c22ka98g68wkn.plan_hash_str</code></td><td class="num">1645314677</td><td class="num">1645314677</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>das6fhgrn9z88.cpu_ms_per_exec</code></td><td class="num">1980.297</td><td class="num">2033.25</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.6%"></span></span><span class="num">2.67%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>das6fhgrn9z88.plan_hash_str</code></td><td class="num">2851682302</td><td class="num">2851682302</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>statements_captured</code></td><td class="num">20</td><td class="num">20</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>DB WAITS <span class="mini"><span>3 context</span><span>3 of 20 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>idle_avg_ms</code></td><td class="num">658.894</td><td class="num">615.528</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:6.4%"></span></span><span class="num">-6.58%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>idle_secs</code></td><td class="num">173869.68</td><td class="num">161545.97</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:6.9%"></span></span><span class="num">-7.09%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>system_i_o_secs</code></td><td class="num">70.66</td><td class="num">29.18</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:49.0%"></span></span><span class="num">-58.70%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>17 that did not move</summary><div class="scroll"><table>
+<tr><td><code>administrative_avg_ms</code></td><td class="num">0.000</td><td class="num">0.000</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>administrative_secs</code></td><td class="num">0.00</td><td class="num">0.00</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>application_avg_ms</code></td><td class="num">0.333</td><td class="num">0.000</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:49.0%"></span></span><span class="num">-100.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.333 ms, under the 0.5 ms floor</td></tr>
+<tr><td><code>application_secs</code></td><td class="num">0.01</td><td class="num">0.00</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:49.0%"></span></span><span class="num">-100.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.01s, under the 1s floor</td></tr>
+<tr><td><code>commit_avg_ms</code></td><td class="num">1.410</td><td class="num">1.403</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-0.50%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>commit_secs</code></td><td class="num">5.67</td><td class="num">5.69</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.0%"></span></span><span class="num">0.35%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>concurrency_avg_ms</code></td><td class="num">0.000</td><td class="num">0.000</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>concurrency_secs</code></td><td class="num">0.00</td><td class="num">0.00</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>configuration_avg_ms</code></td><td class="num">0.000</td><td class="num">0.000</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>configuration_secs</code></td><td class="num">0.00</td><td class="num">0.00</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>network_avg_ms</code></td><td class="num">0.001</td><td class="num">0.001</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>network_secs</code></td><td class="num">0.24</td><td class="num">0.24</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>other_avg_ms</code></td><td class="num">0.644</td><td class="num">0.518</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:19.2%"></span></span><span class="num">-19.57%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.126 ms, under the 0.5 ms floor</td></tr>
+<tr><td><code>other_secs</code></td><td class="num">1.58</td><td class="num">1.26</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:19.8%"></span></span><span class="num">-20.25%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.32s, under the 1s floor</td></tr>
+<tr><td><code>system_i_o_avg_ms</code></td><td class="num">0.788</td><td class="num">0.861</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:9.1%"></span></span><span class="num">9.26%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.073 ms, under the 0.5 ms floor</td></tr>
+<tr><td><code>user_i_o_avg_ms</code></td><td class="num">0.090</td><td class="num">0.091</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.0%"></span></span><span class="num">1.11%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>user_i_o_secs</code></td><td class="num">1.76</td><td class="num">1.21</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:30.6%"></span></span><span class="num">-31.25%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.55s, under the 1s floor</td></tr>
+</table></div></details></div></details>
+<details><summary>OS BENCH <span class="mini"><span>1 context</span><span>1 of 1 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>meta_loadavg_at_start</code></td><td class="num">2.17</td><td class="num">2.96</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:35.7%"></span></span><span class="num">36.41%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div></div></details>
+<details><summary>OS CPU <span class="mini"><span>1 context</span><span>1 of 16 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>context_switches_per_sec</code></td><td class="num">13144.96</td><td class="num">11795.71</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:10.1%"></span></span><span class="num">-10.26%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>15 that did not move</summary><div class="scroll"><table>
+<tr><td><code>core_count</code></td><td class="num">48</td><td class="num">48</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>forks_per_sec</code></td><td class="num">36.58</td><td class="num">36.77</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.0%"></span></span><span class="num">0.52%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>governor_str</code></td><td class="num">performance</td><td class="num">performance</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>interrupts_per_sec</code></td><td class="num">11370.93</td><td class="num">11282.56</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-0.78%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>mhz_current</code></td><td class="num">4000.000</td><td class="num">4000.000</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>microcode_str</code></td><td class="num">0x210002e0</td><td class="num">0x210002e0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>model_str</code></td><td class="num">Intel(R) Xeon(R) Platinum 8559C</td><td class="num">Intel(R) Xeon(R) Platinum 8559C</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>procs_blocked_avg</code></td><td class="num">0.52</td><td class="num">0.37</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:28.3%"></span></span><span class="num">-28.85%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.15, under the 1 floor</td></tr>
+<tr><td><code>procs_running_avg</code></td><td class="num">2.92</td><td class="num">3.19</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:9.1%"></span></span><span class="num">9.25%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.27, under the 1 floor</td></tr>
+<tr><td><code>util_busy_pct</code></td><td class="num">3.73</td><td class="num">4.52</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:20.8%"></span></span><span class="num">21.18%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.79%, under the 1% floor</td></tr>
+<tr><td><code>util_idle_pct</code></td><td class="num">95.76</td><td class="num">95.19</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-0.60%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>util_iowait_pct</code></td><td class="num">0.51</td><td class="num">0.28</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:44.2%"></span></span><span class="num">-45.10%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.23%, under the 1% floor</td></tr>
+<tr><td><code>util_steal_pct</code></td><td class="num">0.00</td><td class="num">0.00</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>util_system_pct</code></td><td class="num">0.33</td><td class="num">0.33</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>util_user_pct</code></td><td class="num">3.21</td><td class="num">4.01</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:24.4%"></span></span><span class="num">24.92%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.8%, under the 1% floor</td></tr>
+</table></div></details></div></details>
+<details><summary>OS LEAK <span class="mini"><span>5 context</span><span>5 of 9 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>kernel_slope.slab</code></td><td class="num">-12.63</td><td class="num">118.54</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>max_fd_growth_per_hour</code></td><td class="num">39.6</td><td class="num">10.0</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:49.0%"></span></span><span class="num">-74.75%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>max_slope_mb_per_hour</code></td><td class="num">80.08</td><td class="num">23.15</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:49.0%"></span></span><span class="num">-71.09%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>memavailable_fall_mb</code></td><td class="num">42.9</td><td class="num">-301.3</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:49.0%"></span></span><span class="num">-802.33%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>total_rss_slope_mb_per_hour</code></td><td class="num">-5920.28</td><td class="num">2522.69</td><td><span class="num">&mdash;</span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>4 that did not move</summary><div class="scroll"><table>
+<tr><td><code>kernel_slope.shmem</code></td><td class="num">1.11</td><td class="num">0.50</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:49.0%"></span></span><span class="num">-54.95%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.61 MB/hour, under the 50 MB/hour floor</td></tr>
+<tr><td><code>kernel_slope.sunreclaim</code></td><td class="num">-4.30</td><td class="num">2.75</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>max_growth_mb_in_window</code></td><td class="num">34.1</td><td class="num">7.8</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:49.0%"></span></span><span class="num">-77.13%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 26.3 mb, under the 50 mb floor</td></tr>
+<tr><td><code>suspect_count</code></td><td class="num">0</td><td class="num">0</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>OS LOAD <span class="mini"><span>2 context</span><span>2 of 3 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>loadavg_1m_avg</code></td><td class="num">2.98</td><td class="num">2.37</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:20.1%"></span></span><span class="num">-20.47%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>loadavg_5m_avg</code></td><td class="num">2.68</td><td class="num">2.18</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:18.3%"></span></span><span class="num">-18.66%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>1 that did not move</summary><div class="scroll"><table>
+<tr><td><code>runnable_avg</code></td><td class="num">2.92</td><td class="num">3.27</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:11.8%"></span></span><span class="num">11.99%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 0.35, under the 1 floor</td></tr>
+</table></div></details></div></details>
+<details><summary>OS MEMORY <span class="mini"><span class="m-look">2 set aside</span><span>4 context</span><span>6 of 28 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>anonpages_mb_avg</code></td><td class="num">2116.3</td><td class="num">3299.5</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:49.0%"></span></span><span class="num">55.91%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>pswpout_per_sec</code></td><td class="num">6.79</td><td class="num">105.05</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:49.0%"></span></span><span class="num">1447.13%</span></span></td><td class="SETASIDE">SET ASIDE</td><td class="reason">the two windows carried different work; see workload comparability</td></tr>
+<tr><td><code>slab_mb_avg</code></td><td class="num">3771.7</td><td class="num">3970.4</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:5.2%"></span></span><span class="num">5.27%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>sreclaimable_mb_avg</code></td><td class="num">951.9</td><td class="num">1055.9</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:10.7%"></span></span><span class="num">10.93%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>swapfree_mb_avg</code></td><td class="num">12146.5</td><td class="num">13521.5</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:11.1%"></span></span><span class="num">11.32%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>swap_used_mb_avg</code></td><td class="num">5261.5</td><td class="num">3886.5</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:25.6%"></span></span><span class="num">-26.13%</span></span></td><td class="SETASIDE">SET ASIDE</td><td class="reason">the two windows carried different work; see workload comparability</td></tr>
+</table></div><details class="inner"><summary>22 that did not move</summary><div class="scroll"><table>
+<tr><td><code>buffers_mb_avg</code></td><td class="num">9.1</td><td class="num">8.1</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:10.8%"></span></span><span class="num">-10.99%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 1 mb, under the 50 mb floor</td></tr>
+<tr><td><code>cached_mb_avg</code></td><td class="num">31208.3</td><td class="num">29927.7</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:4.0%"></span></span><span class="num">-4.10%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>committed_as_mb_avg</code></td><td class="num">10314.5</td><td class="num">10191.8</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-1.19%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>dirty_mb_avg</code></td><td class="num">19.5</td><td class="num">14.7</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:24.1%"></span></span><span class="num">-24.62%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 4.8 mb, under the 50 mb floor</td></tr>
+<tr><td><code>hugepages_free</code></td><td class="num">17707</td><td class="num">17712</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.0%"></span></span><span class="num">0.03%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>hugepage_size_kb</code></td><td class="num">2048</td><td class="num">2048</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>hugepages_rsvd</code></td><td class="num">230</td><td class="num">235</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.1%"></span></span><span class="num">2.17%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>hugepages_total</code></td><td class="num">171079</td><td class="num">171079</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>hugepages_total_mb</code></td><td class="num">342158</td><td class="num">342158</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>memavailable_mb_avg</code></td><td class="num">30633.0</td><td class="num">29382.6</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:4.0%"></span></span><span class="num">-4.08%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>memfree_mb_avg</code></td><td class="num">3767.0</td><td class="num">3789.0</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.0%"></span></span><span class="num">0.58%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>pagetables_mb_avg</code></td><td class="num">290.2</td><td class="num">272.2</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:6.1%"></span></span><span class="num">-6.20%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 18 mb, under the 50 mb floor</td></tr>
+<tr><td><code>pgfault_per_sec</code></td><td class="num">11991.30</td><td class="num">12115.48</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.0%"></span></span><span class="num">1.04%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>pgmajfault_per_sec</code></td><td class="num">5.44</td><td class="num">6.58</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:20.5%"></span></span><span class="num">20.96%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 1.14/sec, under the 10/sec floor</td></tr>
+<tr><td><code>pgscan_kswapd_per_sec</code></td><td class="num">11920.68</td><td class="num">12193.71</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.2%"></span></span><span class="num">2.29%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>pswpin_per_sec</code></td><td class="num">14.28</td><td class="num">8.12</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:42.3%"></span></span><span class="num">-43.14%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 6.16/sec, under the 10/sec floor</td></tr>
+<tr><td><code>shmem_mb_avg</code></td><td class="num">34.5</td><td class="num">77.3</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:49.0%"></span></span><span class="num">124.06%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason">moved 42.8 mb, under the 50 mb floor</td></tr>
+<tr><td><code>sunreclaim_mb_avg</code></td><td class="num">2819.8</td><td class="num">2914.5</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:3.3%"></span></span><span class="num">3.36%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>swap_total_mb</code></td><td class="num">17407</td><td class="num">17407</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>total_mb</code></td><td class="num">385502</td><td class="num">385502</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>transparent_hugepage_str</code></td><td class="num">never</td><td class="num">never</td><td><span class="num">&mdash;</span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>used_mb_avg</code></td><td class="num">354869.6</td><td class="num">356120.0</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:2.0%"></span></span><span class="num">0.35%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>OS PROCESS <span class="mini"><span>2 context</span><span>2 of 4 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>oracle_count_avg</code></td><td class="num">378</td><td class="num">348</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:7.8%"></span></span><span class="num">-7.94%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>rss_total_mb_avg</code></td><td class="num">16094.5</td><td class="num">32970.5</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:49.0%"></span></span><span class="num">104.86%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>2 that did not move</summary><div class="scroll"><table>
+<tr><td><code>count_avg</code></td><td class="num">1136</td><td class="num">1113</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-2.02%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>sample_count</code></td><td class="num">90</td><td class="num">90</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>OS RUNAWAY <span class="mini"><span>2 context</span><span>2 of 4 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>cpu_cores.oracle_3789775</code></td><td class="num">0.963</td><td class="num"></td><td><span class="num">&mdash;</span></td><td class="MISSING">MISSING</td><td class="reason"></td></tr>
+<tr><td><code>cpu_cores.ora_p000_cdbsws</code></td><td class="num"></td><td class="num">0.960</td><td><span class="num">&mdash;</span></td><td class="NEW">NEW</td><td class="reason"></td></tr>
+</table></div><details class="inner"><summary>2 that did not move</summary><div class="scroll"><table>
+<tr><td><code>count</code></td><td class="num">1</td><td class="num">1</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:0.0%"></span></span><span class="num">0.00%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+<tr><td><code>max_cpu_cores</code></td><td class="num">0.963</td><td class="num">0.960</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:2.0%"></span></span><span class="num">-0.31%</span></span></td><td class="UNCHANGED">UNCHANGED</td><td class="reason"></td></tr>
+</table></div></details></div></details>
+<details><summary>OS STORAGE <span class="mini"><span>4 context</span><span>4 of 4 moved</span></span></summary><div class="body"><div class="scroll"><table>
+<tr><th>Measurement</th><th>Before</th><th>After</th><th style="min-width:11rem">Change</th><th>Verdict</th><th>Why</th></tr>
+<tr><td><code>read_iops_total</code></td><td class="num">1422.43</td><td class="num">1161.04</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="right:50%;width:18.0%"></span></span><span class="num">-18.38%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>read_mbps_total</code></td><td class="num">89.408</td><td class="num">99.272</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:10.8%"></span></span><span class="num">11.03%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>write_iops_total</code></td><td class="num">95.72</td><td class="num">158.23</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:49.0%"></span></span><span class="num">65.31%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+<tr><td><code>write_mbps_total</code></td><td class="num">2.634</td><td class="num">11.909</td><td><span class="bar"><span class="track"><span class="fill f-neut" style="left:50%;width:49.0%"></span></span><span class="num">352.13%</span></span></td><td class="CHANGED">CHANGED</td><td class="reason"></td></tr>
+</table></div></div></details>
+<div class="card"><div class="quiet"><b>Nothing moved in:</b> <code>DB BENCH (10)</code><code>DB DATAGUARD (7)</code><code>DB ERRORS (8)</code><code>DB GL (1)</code><code>DB LOAD (15)</code><code>DB PATCHES (3)</code><code>GRID ASM (16)</code><code>GRID HAS (5)</code><code>OS BENCH CPU (4)</code><code>OS BENCH MEMORY (2)</code><code>OS BENCH NETWORK (6)</code><code>OS BENCH PROCESS (3)</code><code>OS BENCH STORAGE (10)</code><code>OS ERRORS (3)</code><code>OS HOST (4)</code><code>OS NETWORK (7)</code><code>OS PACKAGES (1)</code></div></div>
+<p class="reason">20 row(s) belong to statements or segments present in only one of the two captures. The busiest statements differ from one window to the next; that is churn, not a finding, and the rows are in report.csv.</p>
+<footer>
+ Benchmarks report the median of several runs after a discarded warm-up. A measurement whose
+ variation within a capture was too high is reported INCONCLUSIVE rather than as a regression, and
+ a change smaller than the significance floor for its unit is UNCHANGED however large the ratio.
+ Only the active benchmarks are workload independent; when the two windows carried different work,
+ everything else is set aside. Absolute values are comparable only against the same host and the
+ same binaries, never against another machine or another tool.
+</footer>
+</div>
+</body></html>
